@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TerraPixel: Security Edition</title>
+    <style>
+        :root { --accent: #64ffda; --bg: #0a192f; --panel: rgba(16, 33, 65, 0.95); --danger: #ff3366; }
+        body, html { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background-color: var(--bg); font-family: 'Segoe UI', system-ui, sans-serif; user-select: none; color: white; }
+        
+        /* Анимация глаз зайца */
+        .bunny-container { position: relative; width: 100px; height: 60px; margin-bottom: 20px; }
+        .eye { position: absolute; width: 35px; height: 35px; background: white; border-radius: 50%; top: 10px; }
+        .eye-left { left: 10px; } .eye-right { right: 10px; }
+        .pupil { position: absolute; width: 15px; height: 15px; background: #000; border-radius: 50%; left: 10px; top: 10px; transition: all 0.2s ease; }
+        
+        #security-overlay { 
+            position: fixed; inset: 0; background: var(--bg); z-index: 5000; 
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            text-align: center; border: 10px solid var(--danger);
+        }
+        .warning-text { color: var(--danger); font-size: 2.5rem; font-weight: 900; max-width: 80%; text-transform: uppercase; margin: 20px; }
+        
+        #main-menu { position: absolute; inset: 0; background: radial-gradient(circle, #112240 0%, #0a192f 100%); display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 2000; }
+        .menu-title { font-size: 5rem; color: var(--accent); text-shadow: 0 0 30px rgba(100,255,218,0.4); margin-bottom: 30px; letter-spacing: 5px; }
+        .menu-btn { background: transparent; border: 2px solid var(--accent); color: var(--accent); padding: 18px 60px; font-size: 1.6rem; border-radius: 8px; cursor: pointer; transition: 0.3s; margin: 15px; text-transform: uppercase; font-weight: bold; }
+        .menu-btn:hover { background: rgba(100,255,218,0.15); transform: translateY(-3px); box-shadow: 0 5px 15px rgba(100,255,218,0.2); }
+        
+        canvas { position: absolute; inset: 0; image-rendering: pixelated; cursor: crosshair; }
+        #ui-layer { position: absolute; inset: 0; pointer-events: none; z-index: 100; }
+        .panel { position: absolute; background: var(--panel); border: 1px solid #233554; border-radius: 12px; padding: 25px; pointer-events: auto; backdrop-filter: blur(15px); display: none; box-shadow: 0 20px 50px rgba(0,0,0,0.6); border-top: 4px solid var(--accent); }
+        
+        #country-panel { top: 30px; right: 30px; width: 320px; }
+        #war-tools { bottom: 40px; left: 50%; transform: translateX(-50%); flex-direction: row; gap: 20px; align-items: center; padding: 15px 40px; }
+        
+        .stat-row { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,0.05); }
+        .val { color: var(--accent); font-family: monospace; font-size: 1.2rem; }
+        
+        .btn-war { background: var(--danger); color: white; width: 100%; padding: 15px; margin-top: 20px; font-size: 1.1rem; }
+        .btn-confirm { background: var(--accent); color: #0a192f; padding: 12px 30px; }
+        .btn-cancel { background: #444; color: white; padding: 12px 30px; }
+        
+        #brush-cursor { position: absolute; width: 40px; height: 40px; border: 3px solid white; border-radius: 50%; pointer-events: none; display: none; transform: translate(-50%, -50%); z-index: 1000; mix-blend-mode: difference; box-shadow: 0 0 10px rgba(255,255,255,0.5); }
+        #loading { position: absolute; inset: 0; background: var(--bg); display: flex; justify-content: center; align-items: center; z-index: 3000; font-size: 2rem; color: var(--accent); }
+    </style>
+</head>
+<body>
+
+<div id="security-overlay">
+    <div class="bunny-container">
+        <div class="eye eye-left"><div class="pupil"></div></div>
+        <div class="eye eye-right"><div class="pupil"></div></div>
+    </div>
+    <div class="warning-text">НИКОГДА НЕ СКАЧИВАЙ<br>НЕБЕЗОПАСНЫЕ ФАЙЛЫ!</div>
+    <button class="menu-btn" onclick="closeSecurity()">Я ПОНЯЛ, ЗАПУСТИТЬ ИГРУ</button>
+</div>
+
+<div id="loading">ИНИЦИАЛИЗАЦИЯ ГЕО-ДАННЫХ...</div>
+
+<div id="main-menu" style="display:none">
+    <div class="menu-title">TERRAPIXEL 2.0</div>
+    <button class="menu-btn" onclick="initGame(true)">НОВАЯ МИРОВАЯ ИГРА</button>
+    <button class="menu-btn" id="cont-btn" style="display:none" onclick="initGame(false)">ПРОДОЛЖИТЬ ЗАХВАТ</button>
+</div>
+
+<div id="ui-layer">
+    <div id="brush-cursor"></div>
+    <div id="country-panel" class="panel">
+        <h2 id="c-name" style="margin:0 0 15px 0; font-size: 1.8rem;">Регион</h2>
+        <div class="stat-row">ВВП: <span class="val" id="c-eco">$$$</span></div>
+        <div class="stat-row">Войска: <span class="val" id="c-mil">Elite</span></div>
+        <div class="stat-row">Статус: <span class="val">Стабильно</span></div>
+        <button class="btn-war" onclick="startWar()">ОБЪЯВИТЬ ВОЙНУ</button>
+    </div>
+    <div id="war-tools" class="panel">
+        <div style="display:flex; flex-direction:column">
+            <span style="font-size:0.8rem; color:var(--accent)">РЕЖИМ ОККУПАЦИИ</span>
+            <span id="war-status" style="font-weight:bold; font-size:1.2rem">ЗАХВАТ ТЕРРИТОРИЙ...</span>
+        </div>
+        <button class="btn-confirm" onclick="applyCapture()">УТВЕРДИТЬ ГРАНИЦЫ</button>
+        <button class="btn-cancel" onclick="cancelWar()">ОТСТУПИТЬ</button>
+    </div>
+</div>
+
+<canvas id="mapCanvas"></canvas>
+<canvas id="pickCanvas" style="display:none"></canvas>
+
+<script>
+    const mapCanvas = document.getElementById('mapCanvas');
+    const mapCtx = mapCanvas.getContext('2d', { alpha: false });
+    const pickCanvas = document.getElementById('pickCanvas');
+    const pickCtx = pickCanvas.getContext('2d', { willReadFrequently: true });
+    
+    const WORLD_W = 4096, WORLD_H = 2048;
+    const GEOJSON = 'https://raw.githubusercontent.com/johan/world.geo.json/master/countries.geo.json';
+    
+    let state = { 
+        camX: 0, camY: 0, scale: 0.1, 
+        countries: {}, isWar: false, 
+        attackerId: null, paintedPixels: {}, 
+        needsRedraw: true, selectedId: null 
+    };
+
+    // Анимация глаз
+    setInterval(() => {
+        const pupils = document.querySelectorAll('.pupil');
+        const directions = [
+            {x: 0, y: 0}, {x: 10, y: 0}, {x: -10, y: 0}, 
+            {x: 0, y: 10}, {x: 0, y: -10}, {x: 7, y: 7}
+        ];
+        const dir = directions[Math.floor(Math.random() * directions.length)];
+        pupils.forEach(p => {
+            p.style.transform = `translate(${dir.x}px, ${dir.y}px)`;
+        });
+    }, 2000);
+
+    function closeSecurity() {
+        document.getElementById('security-overlay').style.display = 'none';
+        document.getElementById('main-menu').style.display = 'flex';
+        if(localStorage.getItem('tp_save')) document.getElementById('cont-btn').style.display = 'block';
+    }
+
+    async function initGame(isNew) {
+        document.getElementById('main-menu').style.display = 'none';
+        document.getElementById('loading').style.display = 'flex';
+        
+        try {
+            const res = await fetch(GEOJSON);
+            const data = await res.json();
+            
+            data.features.forEach((f, index) => {
+                const id = f.id;
+                const r = (index + 1) & 0xFF, g = ((index + 1) >> 8) & 0xFF, b = ((index + 1) >> 16) & 0xFF;
+                
+                state.countries[id] = { 
+                    id: id, 
+                    name: f.properties.name, 
+                    color: `hsl(${Math.random() * 360}, 60%, 45%)`, 
+                    pickColor: `rgb(${r},${g},${b})`,
+                    stats: { eco: (Math.random()*100).toFixed(1) + 'B', mil: 'Level ' + Math.floor(Math.random()*10) }
+                };
+
+                const path = new Path2D();
+                const drawPoly = p => p.forEach((pt, i) => {
+                    const x = (pt[0] + 180) * (WORLD_W / 360), y = (90 - pt[1]) * (WORLD_H / 180);
+                    i === 0 ? path.moveTo(x, y) : path.lineTo(x, y);
+                });
+
+                if(f.geometry.type === 'Polygon') f.geometry.coordinates.forEach(drawPoly);
+                else f.geometry.coordinates.forEach(poly => poly.forEach(drawPoly));
+                
+                state.countries[id].path = path;
+            });
+
+            if(!isNew) load();
+            state.scale = window.innerWidth / WORLD_W;
+            setupInput();
+            resize();
+            requestAnimationFrame(loop);
+        } catch(e) {
+            alert("Критическая ошибка загрузки карты!");
+        } finally {
+            document.getElementById('loading').style.display = 'none';
+        }
+    }
+
+    function loop() {
+        if(state.needsRedraw) {
+            mapCtx.fillStyle = '#050a14';
+            mapCtx.fillRect(0, 0, mapCanvas.width, mapCanvas.height);
+            
+            mapCtx.save();
+            mapCtx.translate(state.camX, state.camY);
+            mapCtx.scale(state.scale, state.scale);
+            
+            // Рисуем страны
+            for(let id in state.countries) {
+                const c = state.countries[id];
+                mapCtx.fillStyle = c.color;
+                mapCtx.fill(c.path);
+                mapCtx.strokeStyle = 'rgba(255,255,255,0.15)';
+                mapCtx.lineWidth = 0.5 / state.scale;
+                mapCtx.stroke(c.path);
+            }
+            
+            // Рисуем захваченные пиксели (сетка 4x4 для производительности)
+            for(let key in state.paintedPixels) {
+                const [x, y] = key.split('_').map(Number);
+                mapCtx.fillStyle = state.countries[state.paintedPixels[key]].color;
+                mapCtx.fillRect(x, y, 4, 4);
+            }
+            
+            mapCtx.restore();
+            state.needsRedraw = false;
+        }
+        requestAnimationFrame(loop);
+    }
+
+    function setupInput() {
+        let isDown = false;
+        
+        window.onmousedown = e => {
+            if(e.target === mapCanvas) {
+                isDown = true;
+                if(!state.isWar) {
+                    const id = pickCountry(e.clientX, e.clientY);
+                    if(id) showPanel(id);
+                    else document.getElementById('country-panel').style.display = 'none';
+                }
+            }
+        };
+
+        window.onmousemove = e => {
+            if(state.isWar) {
+                const cursor = document.getElementById('brush-cursor');
+                cursor.style.left = e.clientX + 'px';
+                cursor.style.top = e.clientY + 'px';
+                if(isDown) paint(e.clientX, e.clientY);
+            } else if(isDown) {
+                state.camX += e.movementX;
+                state.camY += e.movementY;
+                state.needsRedraw = true;
+            }
+        };
+
+        window.onmouseup = () => isDown = false;
+
+        mapCanvas.onwheel = e => {
+            e.preventDefault();
+            const factor = e.deltaY > 0 ? 0.85 : 1.15;
+            const wx = (e.clientX - state.camX) / state.scale;
+            const wy = (e.clientY - state.camY) / state.scale;
+            state.scale *= factor;
+            state.camX = e.clientX - wx * state.scale;
+            state.camY = e.clientY - wy * state.scale;
+            state.needsRedraw = true;
+        };
+    }
+
+    function pickCountry(sx, sy) {
+        pickCtx.clearRect(0, 0, pickCanvas.width, pickCanvas.height);
+        pickCtx.save();
+        pickCtx.translate(state.camX, state.camY);
+        pickCtx.scale(state.scale, state.scale);
+        for(let id in state.countries) {
+            pickCtx.fillStyle = state.countries[id].pickColor;
+            pickCtx.fill(state.countries[id].path);
+        }
+        pickCtx.restore();
+        const p = pickCtx.getImageData(sx, sy, 1, 1).data;
+        const index = p[0] | (p[1] << 8) | (p[2] << 16);
+        return Object.keys(state.countries)[index - 1];
+    }
+
+    function showPanel(id) {
+        state.selectedId = id;
+        const c = state.countries[id];
+        document.getElementById('c-name').innerText = c.name;
+        document.getElementById('c-eco').innerText = c.stats.eco;
+        document.getElementById('c-mil').innerText = c.stats.mil;
+        document.getElementById('country-panel').style.display = 'block';
+    }
+
+    function startWar() {
+        state.isWar = true;
+        state.attackerId = state.selectedId;
+        document.getElementById('country-panel').style.display = 'none';
+        document.getElementById('war-tools').style.display = 'flex';
+        document.getElementById('brush-cursor').style.display = 'block';
+    }
+
+    function paint(sx, sy) {
+        const wx = (sx - state.camX) / state.scale;
+        const wy = (sy - state.camY) / state.scale;
+        const radius = 3;
+        for(let i = -radius; i <= radius; i++) {
+            for(let j = -radius; j <= radius; j++) {
+                const px = Math.floor((wx + i*4) / 4) * 4;
+                const py = Math.floor((wy + j*4) / 4) * 4;
+                state.paintedPixels[`${px}_${py}`] = state.attackerId;
+            }
+        }
+        state.needsRedraw = true;
+    }
+
+    function applyCapture() {
+        state.isWar = false;
+        document.getElementById('war-tools').style.display = 'none';
+        document.getElementById('brush-cursor').style.display = 'none';
+        save();
+    }
+
+    function cancelWar() {
+        state.isWar = false;
+        document.getElementById('war-tools').style.display = 'none';
+        document.getElementById('brush-cursor').style.display = 'none';
+    }
+
+    function save() {
+        const d = { pixels: state.paintedPixels, colors: {} };
+        for(let id in state.countries) d.colors[id] = state.countries[id].color;
+        localStorage.setItem('tp_save', JSON.stringify(d));
+    }
+
+    function load() {
+        const s = JSON.parse(localStorage.getItem('tp_save'));
+        if(s) {
+            state.paintedPixels = s.pixels || {};
+            for(let id in s.colors) if(state.countries[id]) state.countries[id].color = s.colors[id];
+        }
+    }
+
+    function resize() {
+        mapCanvas.width = pickCanvas.width = window.innerWidth;
+        mapCanvas.height = pickCanvas.height = window.innerHeight;
+        state.needsRedraw = true;
+    }
+
+    window.onresize = resize;
+</script>
+</body>
+</html>
